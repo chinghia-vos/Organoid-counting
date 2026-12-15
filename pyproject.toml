@@ -1,31 +1,25 @@
 [project]
 name = "organoidnet-streamlit"
 version = "0.1.0"
-description = "Interactive organoid segmentation and analysis for PDAC research"
-requires-python = ">=3.12"
-license = { text = "Apache-2.0" }
+requires-python = ">=3.11,<3.13"
 dependencies = [
-    "albumentations",
-    "cellseg-models-pytorch",
-    "matplotlib",
-    "numpy",
-    "pandas",
-    "pillow",
-    "scikit-image",
-    "seaborn",
-    "streamlit",
+    "streamlit==1.59.1",
     "torch",
+    "torchvision",
+    "cellseg-models-pytorch==0.1.30",
+    "albumentations==2.0.8",
+    "opencv-python-headless",
+    "scikit-image",
+    "matplotlib",
+    "seaborn",
+    "numpy<2",
 ]
 
-[dependency-groups]
-dev = [
-    "mypy>=2.2.0",
-    "ruff>=0.15.21",
-]
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
-[tool.ruff]
-target-version = "py312"
-
-[tool.mypy]
-python_version = "3.12"
-ignore_missing_imports = true
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
