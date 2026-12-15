@@ -22,6 +22,7 @@ DEVICE = "cpu"
 TRANSFORM = A.Compose([MinMaxNormalization(always_apply=True)])
 OUTLINE_COLORS = {"Live": (0, 255, 0), "Dead": (255, 0, 0)}
 PX_TO_UM2 = 3.56
+AREA_UM2_COL = "Area (μm²)"
 
 
 @st.cache_resource
@@ -133,7 +134,7 @@ def compute_stats(instances, img, threshold=50):
     df = pd.DataFrame(props)
     if len(df) == 0:
         return df
-    df["Area (μm²)"] = (df["area"] * PX_TO_UM2).round(2)
+    df[AREA_UM2_COL] = (df["area"] * PX_TO_UM2).round(2)
     df["Status"] = np.where(df["mean_intensity"] >= threshold, "Live", "Dead")
     return df
 
@@ -185,6 +186,9 @@ def predict_fn(p):
 if submitted:
     st.session_state.results = None
     n_files = len(uploaded_files)
+    if n_files == 0:
+        st.warning("Please upload at least one image.")
+        st.stop()
     if n_files > 20:
         st.error("Maximum 20 images allowed.")
         st.stop()
@@ -333,10 +337,20 @@ if st.session_state.results is not None:
             )
 
             st.subheader("Per-organoid details")
-            display = r["stats_df"][
-                ["label", "area", "Area (μm²)", "mean_intensity", "Status"]
+            stats_df = r["stats_df"].copy()
+            if AREA_UM2_COL not in stats_df.columns:
+                stats_df[AREA_UM2_COL] = (stats_df["area"] * PX_TO_UM2).round(2)
+
+            display = stats_df[
+                ["label", "area", AREA_UM2_COL, "mean_intensity", "Status"]
             ].copy()
-            display.columns = ["ID", "Area (px²)", "Area (μm²)", "Mean intensity", "Status"]
+            display.columns = [
+                "ID",
+                "Area (px²)",
+                AREA_UM2_COL,
+                "Mean intensity",
+                "Status",
+            ]
             st.dataframe(display, width="stretch", hide_index=True)
 
             st.download_button(
