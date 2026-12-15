@@ -21,6 +21,8 @@ CKPT = "models/best.pt"
 DEVICE = "cpu"
 TRANSFORM = A.Compose([MinMaxNormalization(always_apply=True)])
 OUTLINE_COLORS = {"Live": (0, 255, 0), "Dead": (255, 0, 0)}
+PX_TO_UM2 = 3.56
+
 
 @st.cache_resource
 def load_model():
@@ -32,6 +34,7 @@ def load_model():
     model.eval()
     return model
 
+
 @torch.no_grad()
 def predict(model, img_rgb):
     img_norm = TRANSFORM(image=img_rgb)["image"]
@@ -42,6 +45,7 @@ def predict(model, img_rgb):
     flow = out["nuc"].aux_map[0].cpu().numpy()
     instances = post_proc_cellpose(fg_prob > 0.5, flow, min_size=0)
     return instances
+
 
 def classify_organoids(instances, gray_img, threshold=50):
     live, dead = [], []
@@ -55,6 +59,7 @@ def classify_organoids(instances, gray_img, threshold=50):
             dead.append(inst_id)
     return live, dead
 
+
 def random_label_cmap(n=2**16, h=(0, 1), lightness=(0.4, 1), s=(0.2, 0.8)):
     h_vals = np.random.uniform(*h, n)
     l_vals = np.random.uniform(*lightness, n)
@@ -66,10 +71,13 @@ def random_label_cmap(n=2**16, h=(0, 1), lightness=(0.4, 1), s=(0.2, 0.8)):
     cols[0] = 0
     return mpl.colors.ListedColormap(cols)
 
+
 _LABEL_CMAP = random_label_cmap()
+
 
 def render_instance_mask(inst):
     return (_LABEL_CMAP(inst)[:, :, :3] * 255).astype(np.uint8)
+
 
 def _draw_instance_boxes(overlay, instances, instance_ids, color, thickness=2):
     for inst_id in instance_ids:
@@ -79,10 +87,11 @@ def _draw_instance_boxes(overlay, instances, instance_ids, color, thickness=2):
         y1, y2 = int(ys.min()), int(ys.max())
         x1, x2 = int(xs.min()), int(xs.max())
         for t in range(thickness):
-            overlay[y1:y2+1, x1+t] = color
-            overlay[y1:y2+1, x2-t] = color
-            overlay[y1+t, x1:x2+1] = color
-            overlay[y2-t, x1:x2+1] = color
+            overlay[y1 : y2 + 1, x1 + t] = color
+            overlay[y1 : y2 + 1, x2 - t] = color
+            overlay[y1 + t, x1 : x2 + 1] = color
+            overlay[y2 - t, x1 : x2 + 1] = color
+
 
 def draw_classified_outlines(img, instances, live_ids, dead_ids):
     overlay = img.copy()
@@ -91,6 +100,7 @@ def draw_classified_outlines(img, instances, live_ids, dead_ids):
     _draw_instance_boxes(overlay, instances, live_ids, OUTLINE_COLORS["Live"])
     _draw_instance_boxes(overlay, instances, dead_ids, OUTLINE_COLORS["Dead"])
     return overlay
+
 
 def _build_summary_row(name, df):
     t = len(df)
@@ -112,6 +122,7 @@ def _build_summary_row(name, df):
         "Mean area (px²)": round(df["area"].mean()),
     }
 
+
 def compute_stats(instances, img, threshold=50):
     gray = np.mean(img, axis=2)
     props = regionprops_table(
@@ -122,25 +133,32 @@ def compute_stats(instances, img, threshold=50):
     df = pd.DataFrame(props)
     if len(df) == 0:
         return df
+    df["Area (μm²)"] = (df["area"] * PX_TO_UM2).round(2)
     df["Status"] = np.where(df["mean_intensity"] >= threshold, "Live", "Dead")
     return df
 
+
 st.set_page_config(page_title="OrganoIDNet", layout="wide")
 st.title("OrganoIDNet")
-st.caption("If you use this application, please cite the OrganoIDNet paper: https://doi.org/10.1007/s13402-024-00958-2")
+st.caption(
+    "If you use this application, please cite the OrganoIDNet paper: https://doi.org/10.1007/s13402-024-00958-2"
+)
 
 cellseg_model = load_model()
 
 if "results" not in st.session_state:
     st.session_state.results = None
 
+
 def load_image(f):
     return np.array(Image.open(io.BytesIO(f.read())).convert("RGB"))
+
 
 def _mask_to_bytes(mask, stem="mask"):
     buf = io.BytesIO()
     Image.fromarray(mask, mode="I").save(buf, format="TIFF")
     return buf.getvalue(), f"{stem}.tif"
+
 
 with st.form(key="analyze_form"):
     uploaded_files = st.file_uploader(
@@ -151,13 +169,18 @@ with st.form(key="analyze_form"):
 
     intensity_threshold = st.number_input(
         "Intensity threshold for live/dead classification (0 = all live, 255 = all dead)",
-        min_value=0, max_value=255, value=50, step=5,
+        min_value=0,
+        max_value=255,
+        value=50,
+        step=5,
     )
 
     submitted = st.form_submit_button("Analyze", use_container_width=True)
 
+
 def predict_fn(p):
     return predict(cellseg_model, p)
+
 
 if submitted:
     st.session_state.results = None
@@ -274,7 +297,9 @@ if st.session_state.results is not None:
             )
         with col3:
             st.image(
-                draw_classified_outlines(r["img"], r["instances"], r["live_ids"], r["dead_ids"]),
+                draw_classified_outlines(
+                    r["img"], r["instances"], r["live_ids"], r["dead_ids"]
+                ),
                 caption="Overlay",
                 width="stretch",
             )
@@ -285,12 +310,20 @@ if st.session_state.results is not None:
             _cfg = {
                 "Image": st.column_config.TextColumn("Image", alignment="center"),
                 "Organoids": st.column_config.NumberColumn("Organoids", alignment="center"),
-                "Total area (px²)": st.column_config.NumberColumn("Total area (px²)", alignment="center"),
+                "Total area (px²)": st.column_config.NumberColumn(
+                    "Total area (px²)", alignment="center"
+                ),
                 "Live": st.column_config.NumberColumn("Live", alignment="center"),
                 "Dead": st.column_config.NumberColumn("Dead", alignment="center"),
-                "Mean live area (px²)": st.column_config.NumberColumn("Mean live area (px²)", alignment="center"),
-                "Mean dead area (px²)": st.column_config.NumberColumn("Mean dead area (px²)", alignment="center"),
-                "Mean area (px²)": st.column_config.NumberColumn("Mean area (px²)", alignment="center"),
+                "Mean live area (px²)": st.column_config.NumberColumn(
+                    "Mean live area (px²)", alignment="center"
+                ),
+                "Mean dead area (px²)": st.column_config.NumberColumn(
+                    "Mean dead area (px²)", alignment="center"
+                ),
+                "Mean area (px²)": st.column_config.NumberColumn(
+                    "Mean area (px²)", alignment="center"
+                ),
             }
             st.dataframe(
                 pd.DataFrame([_build_summary_row(r["name"], r["stats_df"])]),
@@ -300,8 +333,10 @@ if st.session_state.results is not None:
             )
 
             st.subheader("Per-organoid details")
-            display = r["stats_df"][["label", "area", "mean_intensity", "Status"]]
-            display.columns = ["ID", "Area (px²)", "Mean intensity", "Status"]
+            display = r["stats_df"][
+                ["label", "area", "Area (μm²)", "mean_intensity", "Status"]
+            ].copy()
+            display.columns = ["ID", "Area (px²)", "Area (μm²)", "Mean intensity", "Status"]
             st.dataframe(display, width="stretch", hide_index=True)
 
             st.download_button(
@@ -318,12 +353,20 @@ if st.session_state.results is not None:
         _cfg = {
             "Image": st.column_config.TextColumn("Image", alignment="center"),
             "Organoids": st.column_config.NumberColumn("Organoids", alignment="center"),
-            "Total area (px²)": st.column_config.NumberColumn("Total area (px²)", alignment="center"),
+            "Total area (px²)": st.column_config.NumberColumn(
+                "Total area (px²)", alignment="center"
+            ),
             "Live": st.column_config.NumberColumn("Live", alignment="center"),
             "Dead": st.column_config.NumberColumn("Dead", alignment="center"),
-            "Mean live area (px²)": st.column_config.NumberColumn("Mean live area (px²)", alignment="center"),
-            "Mean dead area (px²)": st.column_config.NumberColumn("Mean dead area (px²)", alignment="center"),
-            "Mean area (px²)": st.column_config.NumberColumn("Mean area (px²)", alignment="center"),
+            "Mean live area (px²)": st.column_config.NumberColumn(
+                "Mean live area (px²)", alignment="center"
+            ),
+            "Mean dead area (px²)": st.column_config.NumberColumn(
+                "Mean dead area (px²)", alignment="center"
+            ),
+            "Mean area (px²)": st.column_config.NumberColumn(
+                "Mean area (px²)", alignment="center"
+            ),
         }
         summary_rows = [_build_summary_row(name, df) for name, _, df in results]
         st.dataframe(
